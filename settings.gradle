@@ -1,0 +1,30 @@
+import org.gradle.internal.os.OperatingSystem
+
+pluginManagement {
+    def versionDir = '2027_alpha5'
+    def configuredHome = providers.gradleProperty('wpilibHome')
+        .orElse(providers.environmentVariable('WPILIB_HOME')).getOrNull()?.trim()
+    def installBase = OperatingSystem.current().isWindows()
+        ? (System.getenv('PUBLIC') ?: 'C:/Users/Public')
+        : System.getProperty('user.home')
+    def javaHome = System.getenv('JAVA_HOME')?.trim()
+    def bundledJdkHome = javaHome ? new File(javaHome).absoluteFile.parentFile : null
+    def defaultHome = new File(installBase, "wpilib/${versionDir}")
+    if (bundledJdkHome?.name == versionDir && new File(bundledJdkHome, 'maven').isDirectory()) {
+        defaultHome = bundledJdkHome
+    }
+    def wpilibHome = configuredHome ? file(configuredHome) : defaultHome
+    gradle.ext.tankDriveWpilibHome = wpilibHome
+
+    repositories {
+        maven {
+            name = 'wpilibHome'
+            url = new File(wpilibHome, 'maven')
+        }
+        mavenLocal()
+        gradlePluginPortal()
+    }
+}
+
+Properties props = System.getProperties();
+props.setProperty("org.gradle.internal.native.headers.unresolved.dependencies.ignore", "true");

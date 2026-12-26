@@ -1,0 +1,24 @@
+{
+  "fileName": "Phoenix5-SystemCore-adapter.json",
+  "name": "Phoenix5 official ARM64 CCI repack for SystemCore (experimental)",
+  "version": "5.36.0",
+  "wpilibYear": "2027_alpha5",
+  "uuid": "42c244c3-0d84-4bc7-9359-4ab6c3da9a64",
+  "mavenUrls": [],
+  "jsonUrl": "",
+  "javaDependencies": [],
+  "cppDependencies": [],
+  "jniDependencies": [
+    {
+      "groupId": "com.ctre.phoenix",
+      "artifactId": "cci-systemcore-adapter",
+      "version": "5.36.0",
+      "isJar": false,
+      "skipInvalidPlatforms": true,
+      "validPlatforms": [
+        "linuxsystemcore"
+      ],
+      "simMode": "hwsim"
+    }
+  ]
+}

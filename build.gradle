@@ -1,0 +1,178 @@
+plugins {
+    id "java"
+    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-6"
+    id "com.gradleup.shadow" version "9.3.0"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+def ROBOT_MAIN_CLASS = "com.nextinnovation.team8214.Main"
+
+// Define my targets (SystemCore) and artifacts (deployable files)
+// This is added by GradleRIO's backing project DeployUtils.
+deploy {
+    targets {
+        systemcore(getTargetTypeClass('SystemCore')) {
+            // Team number is loaded either from the .wpilib/wpilib_preferences.json
+            // or from command line. If not found an exception will be thrown.
+            // You can use getTeamOrDefault(team) instead of getTeamNumber if you
+            // want to store a team number in this file.
+            team = project.wpilib.getTeamNumber()
+            // Use the default systemcore host name. This must be called after setting team
+            // as happens on the line above
+            useDefaultSystemcoreHostName()
+            debug = project.wpilib.getDebugOrDefault(false)
+
+            artifacts {
+                // First part is artifact name, 2nd is artifact type
+                // getTargetTypeClass is a shortcut to get the class type using a string
+
+                wpilibJava(getArtifactTypeClass('WPILibJavaArtifact')) {
+                }
+
+                // Static files artifact
+                wpilibStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('src/main/deploy')
+                    directory = '/home/systemcore/deploy'
+                    deleteOldFiles = false // Change to true to delete files on systemcore that no
+                                           // longer exist in deploy directory of this project
+                }
+
+                phoenixRxNormalizer(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('build/native/linuxsystemcore/shared')
+                    directory = '/home/systemcore/wpilib/third-party/lib'
+                    deleteOldFiles = false
+                }
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
+
+// Set to true to use debug for all targets including JNI, which will drastically impact
+// performance.
+wpi.java.debugJni = false
+
+// Set this to true to enable desktop support.
+def includeDesktopSupport = false
+
+// Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
+// Also defines JUnit 5.
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    systemcoreDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.systemcore)
+    systemcoreDebug wpi.java.vendor.jniDebug(wpi.platforms.systemcore)
+
+    systemcoreRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.systemcore)
+    systemcoreRelease wpi.java.vendor.jniRelease(wpi.platforms.systemcore)
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+}
+
+// Simulation configuration (e.g. environment variables).
+wpi.sim.addGui().defaultEnabled = true
+wpi.sim.addDriverstation()
+
+// Setting up my Jar File. In this case, adding all libraries into the main jar ('fat/shaded jar')
+// in order to make them all available at runtime and merging service files to make JSON work.
+// Also adding the manifest so WPILib knows where to look for our Robot Class.
+shadowJar {
+    mergeServiceFiles()
+    from('src') { into 'backup/src' }
+    from('vendordeps') { into 'backup/vendordeps' }
+    from('build.gradle') { into 'backup' }
+    manifest org.wpilib.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+// Configure jar and deploy tasks
+deployArtifact.jarTask = shadowJar
+wpi.java.configureExecutableTasks(shadowJar)
+wpi.java.configureTestTasks(test)
+
+// Configure string concat to always inline compile
+tasks.withType(JavaCompile) {
+    // Use UTF-8 so Chinese teaching comments compile consistently on Windows.
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add '-XDstringConcat=inline'
+}
+
+def wpilibHome = gradle.ext.tankDriveWpilibHome
+repositories {
+    maven { url = new File(wpilibHome, 'maven') }
+    maven { url = uri('https://maven.ctr-electronics.com/release/') }
+    exclusiveContent {
+        forRepository { maven { url = uri('libs/maven') } }
+        filter { includeModule('com.ctre.phoenix', 'cci-systemcore-adapter') }
+    }
+}
+
+// The local adapter ZIP contains the official Phoenix 5 ARM64 CCI and its license.
+ext.implementationNote = 'Phoenix5 CCI 5.36.0 + PhoenixTools 26.50.0-alpha-1'
+
+dependencies {
+    implementation 'com.ctre.phoenix:api-java:5.36.0'
+}
+
+// Receive-only short-frame normalization for the pinned Phoenix5/SystemCore integration.
+// Override compiler paths with -PsystemcoreCpp=... and -PhostCpp=... if needed.
+def rxLibrary = layout.buildDirectory.file('native/linuxsystemcore/shared/libPhoenixRxNormalizer.so')
+def rxTest = layout.buildDirectory.file('native-tests/RxTailTest.exe')
+
+def resolveSystemcoreCpp = {
+    def manual = project.findProperty('systemcoreCpp')?.toString()?.trim()
+    def suffix = org.gradle.internal.os.OperatingSystem.current().isWindows() ? '.exe' : ''
+    def compiler = manual ? file(manual) :
+        new File(wpilibHome, "systemcore/bin/aarch64-bookworm-linux-gnu-g++${suffix}")
+    if (!compiler.isFile()) {
+        throw new GradleException("找不到 SystemCore 交叉编译器：${compiler}。请核对 WPILIB_HOME 或用 -PsystemcoreCpp=... 指定。")
+    }
+    return compiler.absolutePath
+}
+
+tasks.register('buildPhoenixRxNormalizer', Exec) {
+    inputs.files('src/main/native/PhoenixRxNormalizer.cpp', 'src/main/native/RxTail.h')
+    outputs.file(rxLibrary)
+    doFirst { rxLibrary.get().asFile.parentFile.mkdirs() }
+    commandLine(resolveSystemcoreCpp(),
+        '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-fPIC', '-shared',
+        'src/main/native/PhoenixRxNormalizer.cpp', '-ldl',
+        '-Wl,-soname,libPhoenixRxNormalizer.so', '-o', rxLibrary.get().asFile.absolutePath)
+}
+tasks.register('buildRxTailTest', Exec) {
+    inputs.files('src/test/native/RxTailTest.cpp', 'src/main/native/RxTail.h')
+    outputs.file(rxTest)
+    doFirst { rxTest.get().asFile.parentFile.mkdirs() }
+    commandLine(project.findProperty('hostCpp') ?: 'g++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
+        '-static', 'src/test/native/RxTailTest.cpp', '-o', rxTest.get().asFile.absolutePath)
+}
+tasks.register('testRxTail', Exec) {
+    dependsOn 'buildRxTailTest'
+    commandLine rxTest.get().asFile.absolutePath
+}
+tasks.named('check') { dependsOn 'testRxTail' }
+tasks.named('shadowJar') { dependsOn 'buildPhoenixRxNormalizer' }
+tasks.matching { it.name == 'deployphoenixRxNormalizersystemcore' }.configureEach {
+    dependsOn 'buildPhoenixRxNormalizer'
+}

@@ -1,0 +1,47 @@
+{
+  "name": "CTRE Phoenix 6 - pinned SystemCore alpha",
+  "wpilibYear": "2027_alpha5",
+  "cppDependencies": [],
+  "version": "26.50.0-alpha-1",
+  "jsonUrl": "",
+  "mavenUrls": [
+    "https://maven.ctr-electronics.com/release/"
+  ],
+  "jniDependencies": [
+    {
+      "artifactId": "api-cpp",
+      "groupId": "com.ctre.phoenix6",
+      "version": "26.50.0-alpha-1",
+      "skipInvalidPlatforms": true,
+      "simMode": "hwsim",
+      "validPlatforms": [
+        "linuxsystemcore",
+        "windowsx86-64",
+        "linuxx86-64"
+      ],
+      "isJar": false
+    },
+    {
+      "artifactId": "tools",
+      "groupId": "com.ctre.phoenix6",
+      "version": "26.50.0-alpha-1",
+      "skipInvalidPlatforms": true,
+      "simMode": "hwsim",
+      "validPlatforms": [
+        "linuxsystemcore",
+        "windowsx86-64",
+        "linuxx86-64"
+      ],
+      "isJar": false
+    }
+  ],
+  "uuid": "e995de00-2c64-4df5-8831-c1441420ff19",
+  "fileName": "Phoenix6-SystemCore-alpha.json",
+  "javaDependencies": [
+    {
+      "groupId": "com.ctre.phoenix6",
+      "version": "26.50.0-alpha-1",
+      "artifactId": "wpiapi-java"
+    }
+  ]
+}
